@@ -1,0 +1,53 @@
+apply plugin: 'com.android.application'
+
+// A versão mora só no package.json: 1.2.3 vira versionName 1.2.3 e versionCode 10203.
+def versao = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def partes = versao.tokenize('.')*.toInteger()
+if (partes.size() != 3 || partes[1] > 99 || partes[2] > 99) {
+    throw new GradleException("Versão fora do padrão X.Y.Z (Y e Z até 99): ${versao}")
+}
+
+// Assinatura: o caminho da chave e a senha vêm do ambiente, nunca do repositório.
+def arquivoDaChave = System.getenv('ANDROID_CHAVE_ARQUIVO')
+
+android {
+    namespace = "br.com.addes.viraamesa"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "br.com.addes.viraamesa"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode partes[0] * 10000 + partes[1] * 100 + partes[2]
+        versionName versao
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (arquivoDaChave) {
+            publicacao {
+                storeFile file(arquivoDaChave)
+                storePassword System.getenv('ANDROID_SENHA')
+                keyAlias 'viraamesa'
+                keyPassword System.getenv('ANDROID_SENHA')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (arquivoDaChave) signingConfig signingConfigs.publicacao
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

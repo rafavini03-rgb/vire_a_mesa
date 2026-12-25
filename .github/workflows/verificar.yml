@@ -1,0 +1,105 @@
+# Em todo push e pull request: tipos, testes e builds.
+# Na branch padrão, também publica a versão web no GitHub Pages.
+name: Verificar
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run tipos
+      - run: npm test
+      - run: npm run build
+
+  # Prova que o APK de release compila antes de existir uma tag.
+  apk:
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - run: npm ci
+      - run: npm run android
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: android
+      - name: Conferir o conteúdo do APK
+        run: |
+          apk="$(ls android/app/build/outputs/apk/release/*.apk)"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging "$apk" | grep -E '^(package|sdkVersion|targetSdkVersion|application:|launchable)'
+          unzip -l "$apk" | grep -q 'assets/public/index.html'
+          unzip -l "$apk" | grep -q 'assets/public/assets/.*woff2'
+      - name: Requisitos para lançar uma versão
+        if: github.event_name != 'pull_request'
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 != '' }}
+          SENHA: ${{ secrets.ANDROID_SENHA != '' }}
+        run: |
+          echo "ANDROID_CHAVE_BASE64 cadastrado: $CHAVE"
+          echo "ANDROID_SENHA cadastrado: $SENHA"
+          [ "$CHAVE$SENHA" = truetrue ] || echo "::warning::Faltam os secrets da assinatura. Rode ferramentas/preparar-publicacao.mjs antes de criar uma tag."
+
+  web:
+    needs: verificar
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ver se o GitHub Pages está ligado
+        id: pages
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type | grep -qx workflow; then
+            echo "ligado=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::O GitHub Pages ainda não está ligado com a origem GitHub Actions. A versão web não foi publicada."
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.pages.outputs.ligado
+        with: { node-version-file: .nvmrc, cache: npm }
+      - uses: actions/configure-pages@v6
+        if: steps.pages.outputs.ligado
+        id: config
+      - name: Compilar para o caminho real do site
+        if: steps.pages.outputs.ligado
+        env:
+          BASE_WEB: ${{ steps.config.outputs.base_path }}/
+          VITE_SERVIDOR_URL: ${{ vars.SERVIDOR_URL }}
+        run: npm ci && npm run build
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.ligado
+        with: { path: dist }
+      - uses: actions/deploy-pages@v5
+        if: steps.pages.outputs.ligado
+        id: publicar
+      - name: Conferir página, cartas, ícones e fontes no endereço público
+        if: steps.pages.outputs.ligado
+        run: node ferramentas/conferir-web.mjs "${{ steps.publicar.outputs.page_url }}"

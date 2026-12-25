@@ -1,0 +1,71 @@
+# Uma tag vX.Y.Z gera o APK assinado e a GitHub Release que o Addes Launcher usa.
+name: Lançar
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+concurrency:
+  group: lancar
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LINK: https://github.com/${{ github.repository }}/releases/latest/download/vira-a-mesa.apk
+    steps:
+      - uses: actions/checkout@v7
+      - name: Conferir versão e requisitos
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 }}
+          SENHA: ${{ secrets.ANDROID_SENHA }}
+        run: |
+          v="$(jq -r .version package.json)"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::A tag é $GITHUB_REF_NAME, mas o package.json diz $v."; exit 1; }
+          [ -n "$CHAVE" ] && [ -n "$SENHA" ] || { echo "::error::Faltam ANDROID_CHAVE_BASE64 ou ANDROID_SENHA nos secrets."; exit 1; }
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::error::$GITHUB_REF_NAME já foi publicada. Suba a versão para lançar outra."; exit 1
+          fi
+          echo "VERSAO=$v" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - run: npm ci
+      - run: npm run tipos
+      - run: npm test
+      - run: npm run android
+        env: { VITE_SERVIDOR_URL: '${{ vars.SERVIDOR_URL }}' }
+      - name: Gerar o APK assinado
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 }}
+          ANDROID_SENHA: ${{ secrets.ANDROID_SENHA }}
+          ANDROID_CHAVE_ARQUIVO: ${{ runner.temp }}/viraamesa.jks
+        run: |
+          printf %s "$CHAVE" | base64 -d > "$ANDROID_CHAVE_ARQUIVO"
+          trap 'rm -f "$ANDROID_CHAVE_ARQUIVO"' EXIT
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          mkdir -p saida
+          cp android/app/build/outputs/apk/release/app-release.apk saida/vira-a-mesa.apk
+      - name: Conferir assinatura e continuidade
+        run: bash ferramentas/conferir-apk.sh saida/vira-a-mesa.apk "$VERSAO" "$LINK"
+      - name: Publicar a release
+        run: |
+          # Nasce como rascunho: o launcher nunca vê uma versão sem o APK.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Vira a Mesa $VERSAO" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" saida/vira-a-mesa.apk --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+      - name: Baixar pelo link do launcher, sem credenciais
+        run: |
+          for i in 1 2 3 4 5 6; do
+            env -u GH_TOKEN curl -fsSL -o baixado.apk "$LINK" && cmp -s baixado.apk saida/vira-a-mesa.apk && break
+            [ "$i" = 6 ] && { echo "::error::O link não entrega o APK desta versão"; exit 1; }
+            sleep 10
+          done
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify baixado.apk
+          echo "::notice::APK conferido em $LINK"
+          { echo "### Vira a Mesa $VERSAO"; echo "$LINK"; echo; echo "SHA-256: \`$(sha256sum baixado.apk | cut -d' ' -f1)\`"; } >> "$GITHUB_STEP_SUMMARY"
