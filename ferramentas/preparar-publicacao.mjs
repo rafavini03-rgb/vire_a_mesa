@@ -81,4 +81,4 @@ console.log('GitHub Pages ligado com a origem GitHub Actions');
 
 const web = rodar('gh', ['workflow', 'run', 'verificar.yml', '--repo', repo]);
 console.log(web.status === 0 ? `Publicação web iniciada: https://github.com/${repo}/actions` : `Inicie a publicação web em https://github.com/${repo}/actions/workflows/verificar.yml`);
-console.log('\nTudo pronto para lançar uma versão por tag.');
+console.log('\nTudo pronto. Para lançar a versão do package.json: git tag vX.Y.Z e git push origin vX.Y.Z');

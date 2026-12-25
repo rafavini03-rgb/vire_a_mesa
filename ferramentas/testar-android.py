@@ -50,6 +50,20 @@ def achar(itens, padrao, botao=True):
     return next((i for i in itens if re.search(padrao, i[0]) and (not botao or (i[3] and i[4]))), None)
 
 
+def conferir_margens():
+    """Nada tocável pode ficar embaixo da barra de status ou da de navegação."""
+    quadros = adb("shell", "dumpsys", "window", "displays")
+    barra = lambda tipo: [tuple(map(int, m)) for m in re.findall(rf"type={tipo}[^\n]*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", quadros)]
+    status, navegacao = barra("statusBars"), barra("navigationBars")
+    raiz = ET.fromstring(adb("exec-out", "cat", "/sdcard/tela.xml"))
+    caixas = [tuple(map(int, re.findall(r"\d+", n.get("bounds")))) for n in raiz.iter("node") if n.get("package") == PACOTE and n.get("class") == "android.widget.Button"]
+    cima, baixo = min(c[1] for c in caixas), max(c[3] for c in caixas)
+    print(f"botões entre y={cima} e y={baixo}; barra de status {status[:1]}, navegação {navegacao[:1]}")
+    if (status and cima < status[0][3]) or (navegacao and baixo > navegacao[0][1]):
+        foto("erro")
+        raise SystemExit("Há botões embaixo das barras do sistema")
+
+
 def tocar(item):
     adb("shell", "input", "tap", str(item[1]), str(item[2]))
 
@@ -85,7 +99,7 @@ comecar = esperar(r"^Começar$")
 foto("2-bots")
 tocar(comecar)
 
-inicio, jogadas = time.time(), 0
+inicio, jogadas, medido = time.time(), 0, False
 while True:
     if time.time() - inicio > 900:
         foto("erro")
@@ -97,8 +111,10 @@ while True:
     if not achar(itens, r"^Sua vez$", botao=False):
         time.sleep(0.6)
         continue
-    if jogadas == 1:
+    if jogadas == 1 and not medido:
         foto("3-partida")
+        conferir_margens()
+        medido = True
     alvo = achar(itens, r"^(Jogar|Comprar|Dispensar|Passar a vez)$") or achar(itens, r", serve$")
     if alvo:
         tocar(alvo)
