@@ -69,3 +69,14 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify baixado.apk
           echo "::notice::APK conferido em $LINK"
           { echo "### Vira a Mesa $VERSAO"; echo "$LINK"; echo; echo "SHA-256: \`$(sha256sum baixado.apk | cut -d' ' -f1)\`"; } >> "$GITHUB_STEP_SUMMARY"
+      - run: mkdir -p entregue && mv baixado.apk entregue/vira-a-mesa.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: apk-da-release, path: entregue/vira-a-mesa.apk, retention-days: 7 }
+
+  # Joga uma partida com o mesmo arquivo que o launcher baixa.
+  android:
+    needs: apk
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    with: { artefato: apk-da-release }

@@ -1,0 +1,30 @@
+# Instala um APK em um emulador e joga uma partida solo em modo avião.
+# Chamado pelos outros workflows com o APK em um artefato.
+name: Testar no Android
+on:
+  workflow_call:
+    inputs:
+      artefato: { type: string, required: true }
+jobs:
+  emulador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ inputs.artefato }}', path: apk }
+      - name: Liberar a aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 ferramentas/testar-android.py apk/vira-a-mesa.apk fotos
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: fotos-android, path: fotos, if-no-files-found: ignore }

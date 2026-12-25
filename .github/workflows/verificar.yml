@@ -46,6 +46,12 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging "$apk" | grep -E '^(package|sdkVersion|targetSdkVersion|application:|launchable)'
           unzip -l "$apk" | grep -q 'assets/public/index.html'
           unzip -l "$apk" | grep -q 'assets/public/assets/.*woff2'
+      - name: Assinar com uma chave descartável, só para o emulador
+        run: |
+          keytool -genkeypair -keystore /tmp/teste.jks -storetype PKCS12 -alias teste -keyalg RSA -validity 1 -dname CN=teste -storepass descartavel
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks /tmp/teste.jks --ks-pass pass:descartavel --out vira-a-mesa.apk android/app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: apk-de-teste, path: vira-a-mesa.apk, retention-days: 3 }
       - name: Requisitos para lançar uma versão
         if: github.event_name != 'pull_request'
         env:
@@ -55,6 +61,12 @@ jobs:
           echo "ANDROID_CHAVE_BASE64 cadastrado: $CHAVE"
           echo "ANDROID_SENHA cadastrado: $SENHA"
           [ "$CHAVE$SENHA" = truetrue ] || echo "::warning::Faltam os secrets da assinatura. Rode ferramentas/preparar-publicacao.mjs antes de criar uma tag."
+
+  android:
+    needs: apk
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/android.yml
+    with: { artefato: apk-de-teste }
 
   web:
     needs: verificar

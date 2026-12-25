@@ -10,3 +10,5 @@ dist/
 *.keystore
 *.p12
 chave-*.txt
+__pycache__/
+fotos-android/
