@@ -56,11 +56,12 @@ npm run preparar
 Para cada versão nova:
 
 ```
-npm version minor              # ou patch; muda o package.json e cria a tag
-git push --follow-tags
+npm version minor --no-git-tag-version      # ou patch; só muda o número
+git commit -am "Versão nova"
+git push
 ```
 
-A tag gera o APK assinado e a release. O workflow recusa o lançamento se a chave mudar ou se a versão não subir, porque o Android não atualizaria o app.
+Quando a versão do `package.json` ainda não saiu, o envio para `main` gera o APK assinado, cria a tag `vX.Y.Z` e publica a release. Com a versão repetida, nada é lançado. O workflow recusa o lançamento se a chave mudar ou se a versão não subir, porque o Android não atualizaria o app.
 
 ## Onde fica cada coisa
 

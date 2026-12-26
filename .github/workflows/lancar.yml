@@ -1,8 +1,10 @@
-# Uma tag vX.Y.Z gera o APK assinado e a GitHub Release que o Addes Launcher usa.
+# A cada envio para main: se a versão do package.json ainda não saiu, testa, assina
+# o APK e publica a GitHub Release (com a tag vX.Y.Z) que o Addes Launcher usa.
 name: Lançar
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency:
@@ -10,26 +12,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  versao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nova: ${{ steps.v.outputs.nova }}
+      versao: ${{ steps.v.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Conferir se a versão já saiu
+        id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v="$(jq -r .version package.json)"
+          echo "versao=$v" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$v" --silent 2>/dev/null; then
+            echo "::notice::A versão $v já está publicada. Para lançar outra, suba a versão no package.json."
+          else
+            echo "nova=sim" >> "$GITHUB_OUTPUT"
+          fi
+
   apk:
+    needs: versao
+    if: needs.versao.outputs.nova && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
+      VERSAO: ${{ needs.versao.outputs.versao }}
+      TAG: v${{ needs.versao.outputs.versao }}
       LINK: https://github.com/${{ github.repository }}/releases/latest/download/vira-a-mesa.apk
     steps:
       - uses: actions/checkout@v7
-      - name: Conferir versão e requisitos
+      - name: Conferir os requisitos
         env:
           CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 }}
           SENHA: ${{ secrets.ANDROID_SENHA }}
         run: |
-          v="$(jq -r .version package.json)"
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::A tag é $GITHUB_REF_NAME, mas o package.json diz $v."; exit 1; }
+          grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$VERSAO" || { echo "::error::Versão fora do padrão X.Y.Z: $VERSAO"; exit 1; }
           [ -n "$CHAVE" ] && [ -n "$SENHA" ] || { echo "::error::Faltam ANDROID_CHAVE_BASE64 ou ANDROID_SENHA nos secrets."; exit 1; }
-          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
-            echo "::error::$GITHUB_REF_NAME já foi publicada. Suba a versão para lançar outra."; exit 1
-          fi
-          echo "VERSAO=$v" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc, cache: npm }
       - uses: actions/setup-java@v6
@@ -55,10 +76,11 @@ jobs:
       - name: Publicar a release
         run: |
           # Nasce como rascunho: o launcher nunca vê uma versão sem o APK.
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Vira a Mesa $VERSAO" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" saida/vira-a-mesa.apk --clobber
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # A tag é criada pelo próprio GitHub quando o rascunho é publicado.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Vira a Mesa $VERSAO" --generate-notes
+          gh release upload "$TAG" saida/vira-a-mesa.apk --clobber
+          gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false --latest
       - name: Baixar pelo link do launcher, sem credenciais
         run: |
           for i in 1 2 3 4 5 6; do

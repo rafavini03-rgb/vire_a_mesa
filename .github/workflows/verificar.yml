@@ -60,7 +60,7 @@ jobs:
         run: |
           echo "ANDROID_CHAVE_BASE64 cadastrado: $CHAVE"
           echo "ANDROID_SENHA cadastrado: $SENHA"
-          [ "$CHAVE$SENHA" = truetrue ] || echo "::warning::Faltam os secrets da assinatura. Rode ferramentas/preparar-publicacao.mjs antes de criar uma tag."
+          [ "$CHAVE$SENHA" = truetrue ] || echo "::warning::Faltam os secrets da assinatura. Rode ferramentas/preparar-publicacao.mjs para poder lançar versões."
 
   android:
     needs: apk
