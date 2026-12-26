@@ -19,6 +19,26 @@ const png = (origem, tamanho, destino) => sharp(origem, { density: 288 }).resize
 writeFileSync('public/icone.svg', quadrado);
 await png(quadrado, 192, 'public/icone-192.png');
 await png(quadrado, 512, 'recursos/icone-512.png');
+
+// Ícone do Windows: um .ico é só uma lista de PNGs com um índice na frente.
+const lados = [16, 24, 32, 48, 64, 128, 256];
+const pngs = await Promise.all(lados.map((l) => sharp(quadrado, { density: 288 }).resize(l, l).png().toBuffer()));
+const cabeca = Buffer.alloc(6 + 16 * lados.length);
+cabeca.writeUInt16LE(1, 2);
+cabeca.writeUInt16LE(lados.length, 4);
+let posicao = cabeca.length;
+lados.forEach((l, i) => {
+  const e = 6 + 16 * i;
+  cabeca.writeUInt8(l % 256, e);
+  cabeca.writeUInt8(l % 256, e + 1);
+  cabeca.writeUInt16LE(1, e + 4);
+  cabeca.writeUInt16LE(32, e + 6);
+  cabeca.writeUInt32LE(pngs[i].length, e + 8);
+  cabeca.writeUInt32LE(posicao, e + 12);
+  posicao += pngs[i].length;
+});
+writeFileSync('recursos/icone.ico', Buffer.concat([cabeca, ...pngs]));
+
 const res = 'android/app/src/main/res';
 for (const [d, k] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
   mkdirSync(`${res}/mipmap-${d}`, { recursive: true });

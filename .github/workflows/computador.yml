@@ -1,0 +1,69 @@
+# Monta os pacotes de Windows e Linux e joga uma partida com cada um.
+# Chamado pelos outros workflows; os pacotes saem no artefato "computador".
+name: Computador
+on:
+  workflow_call:
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run computador -- --com-reserva
+        env: { VITE_SERVIDOR_URL: '${{ vars.SERVIDOR_URL }}' }
+      - uses: actions/upload-artifact@v7
+        with: { name: computador, path: saida, compression-level: 0, retention-days: 3 }
+
+  windows:
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - uses: actions/download-artifact@v8
+        with: { name: computador, path: pacote }
+      - shell: pwsh
+        run: |
+          Expand-Archive (Get-Item pacote\*Windows*.zip) aberto
+          (Get-Item aberto\ViraAMesa\ViraAMesa.exe).VersionInfo | Format-List FileVersion, ProductName, CompanyName
+          node ferramentas/testar-computador.mjs aberto/ViraAMesa/ViraAMesa.exe
+          exit $LASTEXITCODE
+
+  # Um Debian 12 só com o que o Addes Launcher pede, e como root, igual ao Puppy.
+  linux-limpo:
+    needs: montar
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 15
+    env: { DEBIAN_FRONTEND: noninteractive }
+    steps:
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git procps libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core xvfb xauth
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - uses: actions/download-artifact@v8
+        with: { name: computador, path: pacote }
+      - run: |
+          mkdir aberto && tar --no-same-owner -xzf pacote/*Linux*.tar.gz -C aberto
+          echo "Bibliotecas que este sistema não tem:"; ldd aberto/ViraAMesa/viraamesa-programa | grep 'not found' || echo nenhuma
+          xvfb-run -a node ferramentas/testar-computador.mjs "$PWD/aberto/ViraAMesa/ViraAMesa"
+
+  # Um Linux comum, com pessoa comum.
+  linux:
+    needs: montar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - uses: actions/download-artifact@v8
+        with: { name: computador, path: pacote }
+      - run: |
+          mkdir aberto && tar -xzf pacote/*Linux*.tar.gz -C aberto
+          xvfb-run -a node ferramentas/testar-computador.mjs "$PWD/aberto/ViraAMesa/ViraAMesa"

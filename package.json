@@ -1,6 +1,6 @@
 {
   "name": "vira-a-mesa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Vira a Mesa: jogo casual de cartas, contra bots e multiplayer.",
@@ -15,7 +15,8 @@
     "build": "vite build",
     "android": "npm run build && cap sync android",
     "icones": "node ferramentas/gerar-icones.mjs",
-    "preparar": "node ferramentas/preparar-publicacao.mjs"
+    "preparar": "node ferramentas/preparar-publicacao.mjs",
+    "computador": "npm run build && node ferramentas/montar-computador.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "sharp": "^0.35.6",

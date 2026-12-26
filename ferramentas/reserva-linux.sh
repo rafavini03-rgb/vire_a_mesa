@@ -1,0 +1,21 @@
+#!/bin/sh
+# Roda dentro de um debian:12 limpo, com o jogo em /jogo. Copia para /jogo/reserva as
+# bibliotecas que o programa usa e que um sistema só com o Addes Launcher não teria.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+instalar() { apt-get install -yq --no-install-recommends "$@" >/dev/null; }
+apt-get update -q >/dev/null
+instalar libgtk-3-0 libgl1 libegl1 libgl1-mesa-dri
+ldconfig -p | awk '{print $1}' | sort -u > /antes
+instalar libnss3 libasound2 libgbm1 libcups2 libatk-bridge2.0-0 libatspi2.0-0 libxkbcommon0 libdrm2 libxcomposite1 libxdamage1 libxrandr2 libxss1 libxtst6 libdbus-1-3 libexpat1
+mkdir -p /jogo/reserva
+ldd /jogo/viraamesa-programa > /ligadas
+if grep 'not found' /ligadas; then echo "Falta pacote na lista"; exit 1; fi
+awk '$3 ~ /^\// {print $1, $3}' /ligadas | while read -r nome caminho; do
+  case "$caminho" in /jogo/*) continue ;; esac
+  grep -qxF "$nome" /antes || cp -L "$caminho" /jogo/reserva/
+done
+# O NSS carrega estes módulos por conta própria, então o ldd não os mostra.
+if [ -e /jogo/reserva/libnss3.so ]; then cp -L /usr/lib/x86_64-linux-gnu/nss/* /jogo/reserva/; fi
+chmod 644 /jogo/reserva/*
+ls /jogo/reserva

@@ -12,3 +12,5 @@ dist/
 chave-*.txt
 __pycache__/
 fotos-android/
+saida/
+build-computador/

@@ -1,5 +1,5 @@
-# A cada envio para main: se a versão do package.json ainda não saiu, testa, assina
-# o APK e publica a GitHub Release (com a tag vX.Y.Z) que o Addes Launcher usa.
+# A cada envio para main: se a versão do package.json ainda não saiu, monta e testa
+# Android, Windows e Linux e publica a GitHub Release (com a tag vX.Y.Z) que o Addes usa.
 name: Lançar
 on:
   push:
@@ -77,32 +77,59 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk saida/vira-a-mesa.apk
       - name: Conferir assinatura e continuidade
         run: bash ferramentas/conferir-apk.sh saida/vira-a-mesa.apk "$VERSAO" "$LINK"
-      - name: Publicar a release
-        run: |
-          # Nasce como rascunho: o launcher nunca vê uma versão sem o APK.
-          # A tag é criada pelo próprio GitHub quando o rascunho é publicado.
-          gh release view "$TAG" >/dev/null 2>&1 ||
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Vira a Mesa $VERSAO" --generate-notes
-          gh release upload "$TAG" saida/vira-a-mesa.apk --clobber
-          gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false --latest
-      - name: Baixar pelo link do launcher, sem credenciais
-        run: |
-          for i in 1 2 3 4 5 6; do
-            env -u GH_TOKEN curl -fsSL -o baixado.apk "$LINK" && cmp -s baixado.apk saida/vira-a-mesa.apk && break
-            [ "$i" = 6 ] && { echo "::error::O link não entrega o APK desta versão"; exit 1; }
-            sleep 10
-          done
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify baixado.apk
-          echo "::notice::APK conferido em $LINK"
-          { echo "### Vira a Mesa $VERSAO"; echo "$LINK"; echo; echo "SHA-256: \`$(sha256sum baixado.apk | cut -d' ' -f1)\`"; } >> "$GITHUB_STEP_SUMMARY"
-      - run: mkdir -p entregue && mv baixado.apk entregue/vira-a-mesa.apk
       - uses: actions/upload-artifact@v7
-        with: { name: apk-da-release, path: entregue/vira-a-mesa.apk, retention-days: 7 }
+        with: { name: apk-da-release, path: saida/vira-a-mesa.apk, retention-days: 7 }
 
-  # Joga uma partida com o mesmo arquivo que o launcher baixa.
+  # Joga uma partida com o mesmo arquivo que vai para a release.
   android:
     needs: apk
     permissions:
       contents: read
     uses: ./.github/workflows/android.yml
     with: { artefato: apk-da-release }
+
+  computador:
+    needs: versao
+    if: needs.versao.outputs.nova && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/computador.yml
+
+  # Só sai com o APK, o Windows e o Linux prontos e testados.
+  publicar:
+    needs: [versao, apk, android, computador]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSAO: ${{ needs.versao.outputs.versao }}
+      TAG: v${{ needs.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apk-da-release, path: saida }
+      - uses: actions/download-artifact@v8
+        with: { name: computador, path: saida }
+      - name: Publicar a release
+        run: |
+          ls -la saida
+          [ "$(ls saida | wc -l)" = 3 ] || { echo "::error::Esperava APK, Windows e Linux"; exit 1; }
+          # Nasce como rascunho: o launcher nunca vê uma versão pela metade.
+          # A tag é criada pelo próprio GitHub quando o rascunho é publicado.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Vira a Mesa $VERSAO" --generate-notes
+          gh release upload "$TAG" saida/* --clobber
+          gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false --latest
+      - name: Baixar pelos links públicos, sem credenciais
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          for f in saida/*; do
+            n="$(basename "$f")"
+            for i in 1 2 3 4 5 6; do
+              env -u GH_TOKEN curl -fsSL -o baixado "$base/$n" && cmp -s baixado "$f" && break
+              [ "$i" = 6 ] && { echo "::error::$base/$n não entrega o arquivo desta versão"; exit 1; }
+              sleep 10
+            done
+            echo "::notice::Conferido: $base/$n"
+            echo "- $base/$n (SHA-256 \`$(sha256sum baixado | cut -d' ' -f1)\`)" >> "$GITHUB_STEP_SUMMARY"
+          done
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          curl -fsSL -o baixado.apk "$base/vira-a-mesa.apk" && "$bt/apksigner" verify baixado.apk

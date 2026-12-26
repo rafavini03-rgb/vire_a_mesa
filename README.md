@@ -1,9 +1,10 @@
 # Vira a Mesa
 
-Jogo casual de cartas para 2 a 4 pessoas, contra bots ou em salas online. Roda no navegador e no Android com o mesmo código.
+Jogo casual de cartas para 2 a 4 pessoas, contra bots ou em salas online. Roda no navegador, no Android, no Windows e no Linux com o mesmo código.
 
-- **Jogar no PC:** https://rafavini03-rgb.github.io/vire_a_mesa/
+- **Jogar no navegador:** https://rafavini03-rgb.github.io/vire_a_mesa/
 - **APK:** https://github.com/rafavini03-rgb/vire_a_mesa/releases/latest/download/vira-a-mesa.apk
+- **Windows e Linux:** pelo Addes Launcher ou em [Releases](../../releases/latest)
 
 ## Rodar
 
@@ -31,7 +32,7 @@ Abra o endereço que aparece no terminal em dois navegadores ou em dois aparelho
 2. No GitHub, em Settings > Secrets and variables > Actions > Variables, crie `SERVIDOR_URL` com o endereço, como `wss://meu-servidor.exemplo.com`.
 3. Rode o workflow Verificar para atualizar a web e lance uma versão nova para atualizar o APK.
 
-`ORIGENS`, opcional no servidor, limita quais sites podem se conectar, separados por vírgula. Ao usar, inclua `https://localhost`, que é a origem do app Android.
+`ORIGENS`, opcional no servidor, limita quais sites podem se conectar, separados por vírgula. Ao usar, inclua `https://localhost` (app Android) e `app://jogo` (Windows e Linux).
 
 ## Gerar o APK no computador
 
@@ -44,6 +45,14 @@ cd android
 ```
 
 Sem as variáveis `ANDROID_CHAVE_ARQUIVO` e `ANDROID_SENHA`, o APK sai sem assinatura e serve só para conferir o build.
+
+## Gerar os pacotes de Windows e Linux
+
+```
+npm run computador
+```
+
+Precisa de `zip` e `tar`; os arquivos saem em `saida/`. No Linux, abra `ViraAMesa`; no Windows, `ViraAMesa.exe`. F11 alterna a tela cheia.
 
 ## Publicar
 
@@ -61,7 +70,7 @@ git commit -am "Versão nova"
 git push
 ```
 
-Quando a versão do `package.json` ainda não saiu, o envio para `main` gera o APK assinado, cria a tag `vX.Y.Z` e publica a release. Com a versão repetida, nada é lançado. O workflow recusa o lançamento se a chave mudar ou se a versão não subir, porque o Android não atualizaria o app.
+Quando a versão do `package.json` ainda não saiu, o envio para `main` gera o APK assinado e os pacotes de Windows e Linux, testa os três, cria a tag `vX.Y.Z` e publica a release. Com a versão repetida, nada é lançado. O workflow recusa o lançamento se a chave mudar ou se a versão não subir, porque o Android não atualizaria o app.
 
 ## Onde fica cada coisa
 
@@ -74,3 +83,5 @@ Quando a versão do `package.json` ainda não saiu, o envio para `main` gera o A
 | `servidor` | Salas online |
 | `testes` | Regras, bots e servidor |
 | `android` | Projeto Android |
+| `computador` | Janela para Windows e Linux |
+| `ferramentas` | Ícones, pacotes e testes de publicação |
