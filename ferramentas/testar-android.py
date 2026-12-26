@@ -89,12 +89,17 @@ print("instalado:", re.search(r"versionName=\S+", adb("shell", "dumpsys", "packa
 adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
 time.sleep(3)
 print("modo avião:", adb("shell", "cmd", "connectivity", "airplane-mode").strip())
+# Avisos de lentidão de outros apps do emulador cobririam o jogo.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("logcat", "-c", check=False)
 adb("shell", "am", "start", "-W", "-n", f"{PACOTE}/.MainActivity")
 
 tocar_em = esperar(r"^Jogar contra bots$", 120)
 foto("1-inicio")
 tocar(tocar_em)
+time.sleep(2)
+if repetir := achar(tela(), r"^Jogar contra bots$"):
+    tocar(repetir)  # um aviso do sistema engoliu o primeiro toque
 comecar = esperar(r"^Começar$")
 foto("2-bots")
 tocar(comecar)
@@ -134,4 +139,6 @@ print("botão voltar pede confirmação")
 quedas = adb("logcat", "-d", "-b", "crash", check=False)
 if PACOTE in quedas:
     raise SystemExit(quedas)
+if f"ANR in {PACOTE}" in adb("logcat", "-d", check=False):
+    raise SystemExit("O jogo ficou sem responder durante o teste")
 print("nenhuma falha registrada")
