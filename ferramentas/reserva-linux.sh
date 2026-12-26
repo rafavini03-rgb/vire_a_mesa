@@ -11,15 +11,21 @@ instalar libnss3 libasound2 libgbm1 libcups2 libatk-bridge2.0-0 libatspi2.0-0 li
 mkdir -p /jogo/reserva
 ldd /jogo/viraamesa-programa > /ligadas
 if grep 'not found' /ligadas; then echo "Falta pacote na lista"; exit 1; fi
-awk '$3 ~ /^\// {print $1, $3}' /ligadas | while read -r nome caminho; do
-  case "$caminho" in /jogo/*) continue ;; esac
-  grep -qxF "$nome" /antes || cp -L "$caminho" /jogo/reserva/
-done
+# Copia, de uma lista do ldd, o que o sistema enxuto não teria.
+copiar() {
+  awk '$3 ~ /^\// {print $1, $3}' | sort -u | while read -r nome caminho; do
+    case "$caminho" in /jogo/*) continue ;; esac
+    grep -qxF "$nome" /antes || [ -e "/jogo/reserva/$nome" ] || cp -L "$caminho" /jogo/reserva/
+  done
+}
+copiar < /ligadas
 # O NSS carrega estes módulos por conta própria, então o ldd não os mostra.
 if [ -e /jogo/reserva/libnss3.so ]; then
   for f in $(dpkg -L libnss3 | grep -E '\.(so|chk)$'); do cp -L "$f" /jogo/reserva/; done
   [ -e /jogo/reserva/libsoftokn3.so ] || { echo "Falta o libsoftokn3 do NSS"; exit 1; }
 fi
+# E o que as próprias bibliotecas de reserva usam, como o SQLite do NSS.
+ldd /jogo/reserva/*.so* | copiar
 chmod 644 /jogo/reserva/*
 chown -R --reference=/jogo /jogo/reserva
 ls /jogo/reserva
