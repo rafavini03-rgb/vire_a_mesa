@@ -16,6 +16,10 @@ awk '$3 ~ /^\// {print $1, $3}' /ligadas | while read -r nome caminho; do
   grep -qxF "$nome" /antes || cp -L "$caminho" /jogo/reserva/
 done
 # O NSS carrega estes módulos por conta própria, então o ldd não os mostra.
-if [ -e /jogo/reserva/libnss3.so ]; then cp -L /usr/lib/x86_64-linux-gnu/nss/* /jogo/reserva/; fi
+if [ -e /jogo/reserva/libnss3.so ]; then
+  for f in $(dpkg -L libnss3 | grep -E '\.(so|chk)$'); do cp -L "$f" /jogo/reserva/; done
+  [ -e /jogo/reserva/libsoftokn3.so ] || { echo "Falta o libsoftokn3 do NSS"; exit 1; }
+fi
 chmod 644 /jogo/reserva/*
+chown -R --reference=/jogo /jogo/reserva
 ls /jogo/reserva
