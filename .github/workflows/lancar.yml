@@ -68,6 +68,10 @@ jobs:
         run: |
           printf %s "$CHAVE" | base64 -d > "$ANDROID_CHAVE_ARQUIVO"
           trap 'rm -f "$ANDROID_CHAVE_ARQUIVO"' EXIT
+          # A chave pode ter sido criada para outro app: usa o alias que estiver nela.
+          mapfile -t aliases < <(keytool -list -keystore "$ANDROID_CHAVE_ARQUIVO" -storepass:env ANDROID_SENHA 2>/dev/null | sed -n 's/^\([^,]*\), .*PrivateKeyEntry.*/\1/p')
+          [ "${#aliases[@]}" = 1 ] || { echo "::error::Esperava uma chave no arquivo e achei ${#aliases[@]}. Confira ANDROID_CHAVE_BASE64 e ANDROID_SENHA."; exit 1; }
+          export ANDROID_ALIAS="${aliases[0]}"
           (cd android && ./gradlew --no-daemon assembleRelease)
           mkdir -p saida
           cp android/app/build/outputs/apk/release/app-release.apk saida/vira-a-mesa.apk

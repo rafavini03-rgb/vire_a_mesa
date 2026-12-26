@@ -28,7 +28,7 @@ android {
             publicacao {
                 storeFile file(arquivoDaChave)
                 storePassword System.getenv('ANDROID_SENHA')
-                keyAlias 'viraamesa'
+                keyAlias System.getenv('ANDROID_ALIAS') ?: 'viraamesa'
                 keyPassword System.getenv('ANDROID_SENHA')
             }
         }
